@@ -37,7 +37,7 @@
 
 <section id="v-check" hidden>
 <div class="when"><label for="date">行きたい日</label><input id="date" type="date"><div class="quick" id="quick"></div></div>
-<p class="sub">最初の表示は登録した営業時間と定休日から判定したものです。<span id="checkhint"></span></p>
+<p class="sub"><span id="checkhint"></span></p>
 <div id="checks"></div>
 </section>
 
@@ -62,14 +62,10 @@
 <dialog id="d-edit" aria-labelledby="e-title"><form id="f-edit"><div class="head"><h2 id="e-title">サウナを追加</h2><button type="button" data-close>閉じる</button></div><div class="body">
 <label class="f">施設名（必須）<input id="e-name" name="name" required maxlength="80" autocomplete="off"></label>
 <label class="f">場所<input id="e-area" name="area" placeholder="例：東京都台東区" maxlength="80"></label>
-<div><button type="button" id="fill">営業時間や料金をWebから入力</button><p class="sub" id="fillmsg" role="status">空いている欄だけを埋めます。保存する前に内容を確認してください。</p></div>
+<div><button type="button" id="fill">料金や設備をWebから入力</button><p class="sub" id="fillmsg" role="status">空いている欄だけを埋めます。保存する前に内容を確認してください。</p></div>
 <label class="f" id="firstbox">行った日（あとからでも追加できます）<input id="e-first" name="first" type="date"></label>
 <fieldset><legend>総合評価</legend><div class="chips" id="c-rate"></div></fieldset>
 <div class="two"><label class="f">サウナの温度（℃）<input id="e-hot" name="hot" type="number" inputmode="decimal" min="30" max="150" step="any"></label><label class="f">水風呂の温度（℃）<input id="e-cold" name="cold" type="number" inputmode="decimal" min="0" max="40" step="any"></label></div>
-<div class="two"><label class="f">平日の開店<input id="e-o" name="o" type="time"></label><label class="f">平日の閉店<input id="e-c" name="c" type="time"></label><label class="f">土日の開店<input id="e-wo" name="wo" type="time"></label><label class="f">土日の閉店<input id="e-wc" name="wc" type="time"></label></div>
-<p class="sub">土日が空欄なら平日と同じ扱いです。24時間営業は開店と閉店を同じ時刻にします。</p>
-<fieldset><legend>毎週の定休日</legend><div class="chips" id="c-days"></div></fieldset>
-<label class="f">そのほかの休み<input id="e-cn" name="closedNote" placeholder="例：第3火曜、不定休" maxlength="120"></label>
 <label class="f">料金<input id="e-price" name="price" placeholder="例：平日1,500円" maxlength="120"></label>
 <label class="f">公式サイト<input id="e-url" name="url" type="url" placeholder="https://" maxlength="400"></label>
 <fieldset><legend>設備</legend><div class="chips" id="c-tags"></div></fieldset>
