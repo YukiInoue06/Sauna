@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>サウナ記録帳</title>
-<meta name="description" content="行ったサウナの温度、料金、混み具合、感想を記録し、行きたい日に営業しているかを確認できるアプリ。">
+<meta name="description" content="行ったサウナの料金、混み具合、感想を記録し、行きたい日に営業しているかを確認できるアプリ。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.anthropic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
@@ -65,7 +65,6 @@
 <div><button type="button" id="fill">料金や設備をWebから入力</button><p class="sub" id="fillmsg" role="status">空いている欄だけを埋めます。保存する前に内容を確認してください。</p></div>
 <label class="f" id="firstbox">行った日（あとからでも追加できます）<input id="e-first" name="first" type="date"></label>
 <fieldset><legend>総合評価</legend><div class="chips" id="c-rate"></div></fieldset>
-<div class="two"><label class="f">サウナの温度（℃）<input id="e-hot" name="hot" type="number" inputmode="decimal" min="30" max="150" step="any"></label><label class="f">水風呂の温度（℃）<input id="e-cold" name="cold" type="number" inputmode="decimal" min="0" max="40" step="any"></label></div>
 <label class="f">料金<input id="e-price" name="price" placeholder="例：平日1,500円" maxlength="120"></label>
 <label class="f">公式サイト<input id="e-url" name="url" type="url" placeholder="https://" maxlength="400"></label>
 <fieldset><legend>設備</legend><div class="chips" id="c-tags"></div></fieldset>
