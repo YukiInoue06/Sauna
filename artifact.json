@@ -1,0 +1,10 @@
+{
+  "title": "サウナ記録帳",
+  "contract": "0.2.112",
+  "capabilities": {
+    "db": {
+      "rules": [{ "path": "saunas", "read": "view", "write": "admin" }]
+    },
+    "sample": { "webSearch": true }
+  }
+}
