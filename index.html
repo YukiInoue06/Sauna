@@ -5,7 +5,7 @@
 <title>サウナ記録帳</title>
 <meta name="description" content="行ったサウナの料金、混み具合、感想を記録し、行きたい日に営業しているかを確認できるアプリ。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.anthropic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.anthropic.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0a6480">
 <link rel="manifest" href="manifest.webmanifest">
@@ -42,8 +42,28 @@
 </section>
 
 <section id="v-set" hidden>
+<div class="set" id="s-off" hidden><h2>みんなで使う</h2>
+<p>友人や家族と、1つの記録帳を一緒に使えます。だれかが書いた内容は、ほかの人の画面にも自動で反映されます。スマホとパソコンで同じ記録を見たいときにも使えます。</p>
+<label class="f">あなたの表示名<input id="s-me" maxlength="20" autocomplete="nickname" placeholder="例：サウナ太郎"></label>
+<form id="f-create" class="box"><h3>新しく作る</h3>
+<label class="f">記録帳の名前<input id="s-name" maxlength="40" value="みんなのサウナ" required></label>
+<label class="pick" id="s-copybox"><input type="checkbox" id="s-copy" checked><span></span></label>
+<button class="main">共有の記録帳を作る</button></form>
+<form id="f-join" class="box"><h3>招待されたら</h3>
+<label class="f">招待リンク<input id="s-invite" autocomplete="off" placeholder="受け取ったリンクを貼り付け" required></label>
+<button class="main">参加する</button></form>
+<p class="sub">共有した記録は、この端末の外（GoogleのFirebase）に保存されます。</p>
+</div>
+<div class="set" id="s-on" hidden><h2 id="s-title"></h2>
+<p>いまは共有の記録帳を表示しています。だれが追加や編集をしても、全員に反映されます。</p>
+<div class="acts"><button class="main" id="s-send">招待リンクを送る</button></div>
+<p class="sub">リンクを受け取った人は、だれでも参加して読み書きできます。知らない人に渡らないようにしてください。</p>
+<div><h3>メンバー</h3><ul id="s-members"></ul></div>
+<div class="acts"><button id="s-add">この端末の記録を追加</button><button class="text" id="s-renew">招待リンクを作り直す</button><button class="text" id="s-leave">共有をやめる</button></div>
+</div>
 <div class="set"><h2>バックアップ</h2>
-<p>記録はこの端末のブラウザの中だけに保存されます。ブラウザのデータを消すと記録も消えるため、ときどきファイルに書き出してください。機種変更のときも、書き出したファイルを新しい端末で読み込めます。</p>
+<p id="b-shared" hidden>共有の記録帳を表示しているときは、その内容を書き出し、読み込みます。</p>
+<p id="b-local">記録はこの端末のブラウザの中だけに保存されます。ブラウザのデータを消すと記録も消えるため、ときどきファイルに書き出してください。機種変更のときも、書き出したファイルを新しい端末で読み込めます。</p>
 <p class="sub">iPhoneとiPadでは、先に共有メニューの「ホーム画面に追加」をして、そのアイコンから開いて使ってください。Safariのまま使うと、しばらく開かなかったときに記録が消えることがあります。</p>
 <div class="acts"><button id="export">ファイルに書き出す</button><button id="import">ファイルから読み込む</button><input id="file" type="file" accept="application/json,.json" hidden></div>
 </div>

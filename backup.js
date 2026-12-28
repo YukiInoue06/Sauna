@@ -5,12 +5,12 @@ const url=v=>/^https?:\/\//.test(v||'')?str(v,400):'';
 const check=c=>({status:['open','closed'].includes(c?.status)?c.status:'unknown',exact:c?.exact===true,hours:str(c?.hours,120),reason:str(c?.reason,400),crowd:str(c?.crowd,300),at:+c?.at||0,
  sources:arr(c?.sources).slice(0,5).map(s=>({url:url(s?.url),title:str(s?.title,120)})).filter(s=>s.url)});
 // 外から来たデータを、アプリが扱える形だけに整える
-const clean=s=>({
+export const clean=s=>({
  id:str(s.id,100)||crypto.randomUUID(),name:str(s.name,80),area:str(s.area,80),rate:rate(s.rate),hot:num(s.hot),cold:num(s.cold),
  o:time(s.o),c:time(s.c),wo:time(s.wo),wc:time(s.wc),days:[...new Set(arr(s.days).map(Number))].filter(d=>Number.isInteger(d)&&d>=0&&d<=6),
  closedNote:str(s.closedNote,120),price:str(s.price,120),url:url(s.url),tags:arr(s.tags).map(t=>str(t,40)),memo:str(s.memo,2000),created:+s.created||Date.now(),
- visits:arr(s.visits).filter(v=>date(v?.date)).map(v=>({id:str(v.id,100)||crypto.randomUUID(),date:v.date,crowd:str(v.crowd,20),rate:rate(v.rate),memo:str(v.memo,2000)})),
- checks:Object.fromEntries(Object.entries(s.checks||{}).filter(([d])=>date(d)).slice(0,15).map(([d,c])=>[d,check(c)])),
+ visits:arr(s.visits).filter(v=>date(v?.date)).map(v=>({id:str(v.id,100)||crypto.randomUUID(),date:v.date,crowd:str(v.crowd,20),rate:rate(v.rate),memo:str(v.memo,2000),...(v.by?{by:str(v.by,20)}:{})})),
+ checks:Object.fromEntries(Object.entries(s.checks||{}).filter(([d])=>date(d)).sort((a,b)=>(+b[1]?.at||0)-(+a[1]?.at||0)).slice(0,15).map(([d,c])=>[d,check(c)])),
 });
 export const serialize=items=>JSON.stringify({app:'sauna-log',version:1,exportedAt:new Date().toISOString(),saunas:items},null,1);
 export function parse(text){

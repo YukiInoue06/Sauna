@@ -22,5 +22,9 @@ export const set=(id,data)=>write(s=>s.put({...data,id}));
 export const setMany=items=>write(s=>items.forEach(x=>s.put(x)));
 export const remove=id=>write(s=>s.delete(id));
 // 読み込みと書き込みを同じトランザクションで行い、別タブの変更を消さないようにする
-export const update=(id,patch)=>write(s=>{const r=s.get(id);r.onsuccess=()=>{if(r.result)s.put({...r.result,...patch,id});else s.transaction.abort()}});
-export async function subscribe(fn){listeners.add(fn);fn(await all())}
+const change=(id,fn)=>write(s=>{const r=s.get(id);r.onsuccess=()=>{if(r.result)s.put({...r.result,...fn(r.result),id});else s.transaction.abort()}});
+export const update=(id,patch)=>change(id,()=>patch);
+export const putVisit=(id,v)=>change(id,s=>({visits:[...(s.visits||[]).filter(x=>x.id!==v.id),v]}));
+export const removeVisit=(id,vid)=>change(id,s=>({visits:(s.visits||[]).filter(x=>x.id!==vid)}));
+export const putCheck=(id,date,c,drop)=>change(id,s=>({checks:Object.fromEntries(Object.entries({...s.checks,[date]:c}).filter(([d])=>!drop.includes(d)))}));
+export async function subscribe(fn){listeners.add(fn);fn(await all());return()=>listeners.delete(fn)}

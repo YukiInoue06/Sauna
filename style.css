@@ -60,3 +60,6 @@ dl{display:grid;grid-template-columns:6em minmax(0,1fr);gap:6px 12px;margin:0}dt
 #toast{position:fixed;inset:auto 16px 16px;margin:auto;max-width:480px;background:#0d2a35;color:#fff;border:1px solid #6fd0ea;border-radius:8px;padding:8px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px;z-index:9}#toast button{background:none;color:#ffd98a}
 
 .set{border-bottom:1px solid var(--line);padding-block:4px 24px;margin-bottom:20px;display:grid;gap:12px;max-width:640px}.set h2{font-size:20px}
+.box{border:1px solid var(--line);border-radius:8px;padding:16px;display:grid;gap:12px}
+.pick{display:flex;gap:10px;align-items:center;min-height:44px}.pick input{width:22px;min-height:22px;flex:none}
+#s-members{list-style:none;margin:4px 0 0;padding:0}#s-members li{display:flex;justify-content:space-between;align-items:center;min-height:48px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}

@@ -1,0 +1,44 @@
+rules_version = '2';
+// 共有の記録帳のアクセス制限。Firebaseコンソールの Firestore Database > ルール に貼り付けて公開する。
+// 記録帳は、招待コードを知っていてメンバーになった人だけが読み書きできる。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function book(b) { return /databases/$(database)/documents/books/$(b); }
+    function isMember(b) {
+      return request.auth != null && exists(/databases/$(database)/documents/books/$(b)/members/$(request.auth.uid));
+    }
+    function validBook(d) {
+      return d.keys().hasOnly(['name', 'code', 'created'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 40
+        && d.code is string && d.code.size() >= 20 && d.code.size() <= 60;
+    }
+
+    match /books/{b} {
+      allow get: if isMember(b);
+      allow create: if request.auth != null && validBook(request.resource.data)
+        && existsAfter(/databases/$(database)/documents/books/$(b)/members/$(request.auth.uid));
+      allow update: if isMember(b) && validBook(request.resource.data)
+        && request.resource.data.created == resource.data.created;
+
+      match /members/{uid} {
+        allow read: if isMember(b);
+        // 参加するときは、その時点の招待コードと一致している必要がある
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['name', 'code', 'joined'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 20
+          && request.resource.data.code == getAfter(book(b)).data.code;
+        allow delete: if isMember(b);
+      }
+
+      match /saunas/{id} {
+        allow read, delete: if isMember(b);
+        allow create, update: if isMember(b)
+          && request.resource.data.keys().hasOnly(['name', 'area', 'rate', 'price', 'url', 'tags', 'memo', 'created', 'visits', 'checks',
+               'hot', 'cold', 'o', 'c', 'wo', 'wc', 'days', 'closedNote'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+          && request.resource.data.get('visits', {}) is map
+          && request.resource.data.get('checks', {}) is map;
+      }
+    }
+  }
+}

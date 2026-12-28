@@ -1,6 +1,7 @@
 import * as db from './db.js';
 import {ask,why,getKey,setKey,getModel,setModel,MODELS} from './ai.js';
 import {serialize,parse} from './backup.js';
+import {firebaseConfig} from './firebase-config.js';
 
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const TABS=['log','check','set'];
@@ -15,7 +16,9 @@ const rates=[1,2,3,4,5].map(n=>[n,'★'+n]);
 $('c-rate').innerHTML=chips('rate','radio',rates);$('c-vrate').innerHTML=chips('rate2','radio',rates);
 $('c-tags').innerHTML=chips('tags','checkbox',TAGS.map(t=>[t,t]));$('c-crowd').innerHTML=chips('crowd','radio',CROWD.map(t=>[t,t]));
 
-let ai=!!getKey(),items=[],loaded=false,tab='log',cur=null,editId=null,visitId=null,busy={},errs={},undo=null,tt;
+let ai=!!getKey(),items=[],loaded=false,tab='log',cur=null,editId=null,visitId=null,busy={},errs={},undo=null,tt,
+ store=db,share=null,book=null,stop=null,editBase={};
+const shareState=()=>{if(!firebaseConfig)return null;try{return JSON.parse(localStorage.getItem('sauna.share'))}catch{return null}};
 const visits=s=>[...(s.visits||[])].sort((a,b)=>b.date<a.date?-1:1),last=s=>visits(s)[0]?.date||'',find=id=>items.find(s=>s.id===id);
 const msg=t=>{$('msg').textContent=t||'';$('msg').hidden=!t};
 function toast(t,u){clearTimeout(tt);undo=u;$('toast').firstChild.textContent=t;$('toast').lastChild.hidden=!u;(document.querySelector('dialog[open]')||document.body).append($('toast'));$('toast').hidden=false;tt=setTimeout(()=>$('toast').hidden=true,u?8000:3500)}
@@ -27,11 +30,11 @@ function local(date){
  const md=date.slice(5);
  return md>='12-29'||md<='01-03'?{k:'',t:'要確認',w:'年末年始は通常と営業が違う場合があります。'}:{k:'',t:'未確認',w:'この日の営業はまだ調べていません。'};
 }
-function mine(s,date){const we=x=>[0,6].includes(D(x).getDay()),v=(s.visits||[]).filter(x=>x.crowd&&x.date&&we(x.date)===we(date));if(!v.length)return'';return`自分の記録（${we(date)?'土日':'平日'}）：`+CROWD.map(c=>[c,v.filter(x=>x.crowd===c).length]).filter(x=>x[1]).map(x=>`${x[0]} ${x[1]}回`).join('、')}
+function mine(s,date){const we=x=>[0,6].includes(D(x).getDay()),v=(s.visits||[]).filter(x=>x.crowd&&x.date&&we(x.date)===we(date));if(!v.length)return'';return`${book?'みんな':'自分'}の記録（${we(date)?'土日':'平日'}）：`+CROWD.map(c=>[c,v.filter(x=>x.crowd===c).length]).filter(x=>x[1]).map(x=>`${x[0]} ${x[1]}回`).join('、')}
 
 function render(){
  const n=items.reduce((a,s)=>a+(s.visits||[]).length,0),y=plus(0).slice(0,4),ty=items.reduce((a,s)=>a+(s.visits||[]).filter(v=>v.date?.startsWith(y)).length,0);
- $('stats').textContent=loaded?(items.length?`${items.length}施設・訪問${n}回（今年${ty}回）`:'最初の1軒を登録しましょう'):'読み込み中';
+ $('stats').textContent=(book?`${book.name||'共有の記録帳'}：`:'')+(loaded?(items.length?`${items.length}施設・訪問${n}回（今年${ty}回）`:'最初の1軒を登録しましょう'):'読み込み中');
  $('v-log').hidden=tab!=='log';$('v-check').hidden=tab!=='check';$('v-set').hidden=tab!=='set';
  document.querySelectorAll('nav button').forEach(b=>b.dataset.tab===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
  if(!loaded)return;
@@ -71,8 +74,8 @@ async function check(id){
 exactは、その日付を対象にした告知や営業カレンダーを確認できた場合だけtrue。通常の営業時間や定休日からの判断ならfalse。根拠が見つからなければstatusはunknown。`);
   const c={status:['open','closed'].includes(j.status)?j.status:'unknown',exact:j.exact===true,hours:String(j.hours||'').slice(0,120),reason:String(j.reason||'').slice(0,400),crowd:String(j.crowd||'').slice(0,300),sources,at:Date.now()};
   if(!sources.length){c.exact=false;c.status='unknown';c.reason='出典が見つからず、確認できませんでした。'}
-  const all=Object.entries({...(find(id)?.checks||{}),[date]:c}).sort((a,b)=>b[1].at-a[1].at).slice(0,15);
-  if(find(id))await save(()=>db.update(id,{checks:Object.fromEntries(all)}));
+  const old=Object.entries(find(id)?.checks||{}).filter(x=>x[0]!==date).sort((a,b)=>b[1].at-a[1].at).slice(14).map(x=>x[0]);
+  if(find(id))await save(()=>store.putCheck(id,date,c,old));
  }catch(e){errs[key]=why(e)}
  delete busy[key];renderChecks();
 }
@@ -100,33 +103,36 @@ function info(){
  $('i-body').innerHTML=`${s.rate?`<p>${stars(s.rate)}</p>`:''}
  <dl>${rows.map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>${/^https?:\/\//.test(s.url||'')?`<p><a href="${esc(s.url)}" target="_blank" rel="noopener">公式サイトを見る</a></p>`:''}
  <div class="acts"><button class="main" data-do="visit">訪問を記録</button><button data-do="check">日付で確認</button><button data-do="edit">編集</button><button class="text" data-do="del">削除</button></div>
- <div><h3>訪問の記録</h3>${visits(s).map(v=>`<div class="visit"><b>${jp(v.date)}</b> ${stars(v.rate)} ${v.crowd?`<span class="sub">${esc(v.crowd)}</span>`:''}${v.memo?`<p>${esc(v.memo)}</p>`:''}<button class="text" data-ev="${esc(v.id)}">編集</button><button class="text" data-dv="${esc(v.id)}">削除</button></div>`).join('')||'<p class="sub">まだ訪問の記録がありません。</p>'}</div>`;
+ <div><h3>訪問の記録</h3>${visits(s).map(v=>`<div class="visit"><b>${jp(v.date)}</b> ${stars(v.rate)} ${v.crowd?`<span class="sub">${esc(v.crowd)}</span>`:''}${v.by?` <span class="sub">${esc(v.by)}</span>`:''}${v.memo?`<p>${esc(v.memo)}</p>`:''}<button class="text" data-ev="${esc(v.id)}">編集</button><button class="text" data-dv="${esc(v.id)}">削除</button></div>`).join('')||'<p class="sub">まだ訪問の記録がありません。</p>'}</div>`;
 }
 let openN=0;
+const by=()=>book?{by:book.me}:{};
 const setv=(f,o)=>[...f.elements].forEach(e=>{if(!e.name)return;const v=o[e.name];if(e.type==='checkbox')e.checked=(v||[]).map(String).includes(e.value);else if(e.type==='radio')e.checked=String(v??'')===e.value;else e.value=v??''});
 const getv=f=>{const o={};[...f.elements].forEach(e=>{if(!e.name)return;if(e.type==='checkbox'){o[e.name]??=[];if(e.checked)o[e.name].push(e.value)}else if(e.type==='radio'){o[e.name]??='';if(e.checked)o[e.name]=e.value}else o[e.name]=e.value.trim()});return o};
 const show=d=>{if(!d.open)d.showModal();d.scrollTop=0};
-function openEdit(id,v){openN++;editId=id;$('e-title').textContent=id?'施設を編集':'サウナを追加';$('firstbox').hidden=!!id;setv($('f-edit'),v||find(id)||{});$('fillmsg').textContent='空いている欄だけを埋めます。保存する前に内容を確認してください。';show($('d-edit'))}
+function openEdit(id,v){openN++;editId=id;$('e-title').textContent=id?'施設を編集':'サウナを追加';$('firstbox').hidden=!!id;setv($('f-edit'),v||find(id)||{});editBase=getv($('f-edit'));$('fillmsg').textContent='空いている欄だけを埋めます。保存する前に内容を確認してください。';show($('d-edit'))}
 function openVisit(vid,v){visitId=vid;const x=(find(cur)?.visits||[]).find(x=>x.id===vid);$('v-title').textContent=vid?'訪問を編集':'訪問を記録';setv($('f-visit'),v||(x?{...x,rate2:x.rate}:{date:plus(0)}));show($('d-visit'))}
 async function submit(e,fn){e.preventDefault();const b=e.target.querySelector('button.main');if(b.disabled)return;b.disabled=true;try{await fn()}finally{b.disabled=false}}
 $('f-edit').onsubmit=e=>submit(e,async()=>{
- const v=getv(e.target),first=v.first;delete v.first;v.rate=+v.rate||0;if(!v.name)return;
+ const v=getv(e.target),first=v.first;delete v.first;if(!v.name)return;
  const id=editId||crypto.randomUUID();
- const ok=await save(()=>editId?db.update(id,v):db.set(id,{...v,visits:first?[{id:crypto.randomUUID(),date:first,rate:0,crowd:'',memo:''}]:[],checks:{},created:Date.now()}));
+ if(editId)for(const k in v)if(JSON.stringify(v[k])===JSON.stringify(editBase[k]))delete v[k]; // 変えた項目だけを保存する
+ if(!editId||'rate'in v)v.rate=+v.rate||0;
+ const ok=await save(()=>editId?store.update(id,v):store.set(id,{...v,visits:first?[{id:crypto.randomUUID(),date:first,rate:0,crowd:'',memo:'',...by()}]:[],checks:{},created:Date.now()}));
  if(ok){$('d-edit').close();toast('保存しました')}
 });
 $('f-visit').onsubmit=e=>submit(e,async()=>{
- const v=getv(e.target),s=find(cur);if(!s)return;const n={id:visitId||crypto.randomUUID(),date:v.date,crowd:v.crowd,rate:+v.rate2||0,memo:v.memo};
- const ok=await save(()=>db.update(s.id,{visits:[...(s.visits||[]).filter(x=>x.id!==n.id),n]}));
+ const v=getv(e.target),s=find(cur);if(!s)return;const n={id:visitId||crypto.randomUUID(),date:v.date,crowd:v.crowd,rate:+v.rate2||0,memo:v.memo,...(visitId?{by:s.visits.find(x=>x.id===visitId)?.by}:by())};
+ const ok=await save(()=>store.putVisit(s.id,n));
  if(ok){$('d-visit').close();toast('保存しました')}
 });
 $('i-body').onclick=async e=>{
  const b=e.target.closest('button'),s=find(cur);if(!b||!s)return;const{ev,dv}=b.dataset,a=b.dataset.do;
  if(ev)openVisit(ev);
- if(dv){const old=s.visits.find(x=>x.id===dv);await save(()=>db.update(s.id,{visits:s.visits.filter(x=>x.id!==dv)}),'訪問の記録を削除しました',()=>save(()=>db.update(s.id,{visits:[...(find(s.id)?.visits||[]),old]}),'元に戻しました'))}
+ if(dv){const old=s.visits.find(x=>x.id===dv);await save(()=>store.removeVisit(s.id,dv),'訪問の記録を削除しました',()=>save(()=>store.putVisit(s.id,old),'元に戻しました'))}
  if(a==='visit')openVisit(null);if(a==='edit')openEdit(cur);
  if(a==='check'){$('d-info').close();go('check')}
- if(a==='del'){const{id,...data}=s;$('d-info').close();await save(()=>db.remove(id),`「${s.name}」を削除しました`,()=>save(()=>db.set(id,data),'元に戻しました'))}
+ if(a==='del'){const{id,...data}=s;$('d-info').close();await save(()=>store.remove(id),`「${s.name}」を削除しました`,()=>save(()=>store.set(id,data),'元に戻しました'))}
 };
 function go(t){tab=t;try{history.replaceState(null,'','#'+t)}catch{}render();scrollTo(0,0)}
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.tab)};
@@ -162,11 +168,75 @@ $('file').onchange=async e=>{
  if(!L.length){toast('ファイルに記録がありませんでした');return}
  const same=L.filter(s=>find(s.id)).length;
  if(same&&!confirm(`${same}施設はすでに登録されています。ファイルの内容で上書きしますか？`))return;
- await save(()=>db.setMany(L),`${L.length}施設を読み込みました`);
+ await save(()=>store.setMany(L),`${L.length}施設を読み込みました`);
 };
 
+/* 共有 */
+const loadShare=async()=>share??=await import('./share.js');
+const inviteLink=()=>`${location.origin}${location.pathname}#join=${book.id}.${book.code}`;
+async function renderShare(){
+ const on=!!shareState();
+ $('s-off').hidden=!firebaseConfig||on;$('s-on').hidden=!on;$('b-shared').hidden=!on;$('b-local').hidden=on;
+ if(on){
+  $('s-title').textContent=book?.name||'共有の記録帳';
+  $('s-members').innerHTML=(book?.members||[]).sort((a,b)=>a.name.localeCompare(b.name,'ja')).map(m=>`<li><span>${esc(m.name)}${m.uid===book.uid?'（この端末）':''}</span>${m.uid===book.uid?'':`<button class="text" data-kick="${esc(m.uid)}">外す</button>`}</li>`).join('');
+  $('s-send').disabled=$('s-renew').disabled=!book?.code;$('s-add').disabled=!loaded;
+ }else{const n=items.length;$('s-copybox').hidden=!n;$('s-copybox').lastChild.textContent=`この端末の記録（${n}施設）も入れる`}
+}
+// 共有中なら共有の記録帳、そうでなければこの端末の記録を開く
+let openings=0;
+async function openStore(){
+ const n=++openings,st=shareState(),live=f=>x=>{if(n===openings)f(x)};
+ stop?.();stop=null;items=[];loaded=false;cur=null;$('add').disabled=true;msg('');book=st?{...st,members:[]}:null;store=db;
+ const got=live(L=>{items=L;loaded=true;$('add').disabled=false;msg('');render();renderShare()});
+ render();renderShare();
+ try{
+  let s;
+  if(st){
+   await loadShare();if(n!==openings)return;store=share.store;
+   s=await share.open({items:got,book:live(b=>{book=b;render();renderShare()}),
+    fail:live(e=>{$('add').disabled=true;msg(e.code==='permission-denied'?'この共有の記録帳を開けません。メンバーから外された可能性があります。「設定」で共有をやめると、この端末の記録に戻ります。':'共有の記録帳を読み込めませんでした。ページを開き直してください。')}),
+    writeFail:live(()=>toast('共有の記録帳に保存できませんでした。もう一度お試しください。'))});
+  }else s=await db.subscribe(got);
+  if(n===openings)stop=s;else s();
+ }catch(e){live(()=>{msg(st?'共有の記録帳を開けませんでした。'+(share?.why(e)||'通信を確認して、ページを開き直してください。'):'記録を読み込めませんでした。プライベートブラウズでは使えないことがあります。');if(!st)$('stats').textContent='保存機能を使えません'})()}
+}
+const signed=L=>L.map(s=>({...s,visits:(s.visits||[]).map(v=>v.by?v:{...v,by:book.me})}));
+async function shareDo(b,fn,ok){b.disabled=true;try{await loadShare();await fn();if(ok)toast(ok)}catch(e){toast(share?share.why(e):'通信を確認して、もう一度お試しください。')}finally{b.disabled=false;renderShare()}}
+const myName=()=>{const v=$('s-me').value.trim();if(!v){toast('先に、あなたの表示名を入力してください。');$('s-me').focus()}return v};
+$('f-create').onsubmit=e=>{e.preventDefault();const me=myName(),name=$('s-name').value.trim();if(!me||!name)return;
+ shareDo(e.submitter||e.target.querySelector('button'),async()=>{
+  const L=$('s-copy').checked?await db.list():[];
+  await share.create(name,me);await openStore();if(L.length)await store.setMany(signed(L));
+ },'共有の記録帳を作りました')};
+$('f-join').onsubmit=e=>{e.preventDefault();const me=myName();if(!me)return;
+ shareDo(e.submitter||e.target.querySelector('button'),async()=>{
+  const inv=share.parseInvite($('s-invite').value);if(!inv)throw{code:'permission-denied'};
+  await share.join(inv,me);$('s-invite').value='';await openStore();
+ },'参加しました')};
+$('s-send').onclick=async()=>{const url=inviteLink();
+ if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:'サウナ記録帳',text:`「${book.name}」に招待します`,url});return}catch(e){if(e.name==='AbortError')return}}
+ try{await navigator.clipboard.writeText(url);toast('招待リンクをコピーしました')}catch{prompt('このリンクを送ってください',url)}};
+$('s-renew').onclick=e=>{if(confirm('招待リンクを作り直しますか？ 前のリンクでは参加できなくなります。いまのメンバーはそのまま使えます。'))shareDo(e.target,()=>share.renew(),'招待リンクを作り直しました')};
+$('s-members').onclick=e=>{const b=e.target.closest('[data-kick]');if(!b)return;const m=book.members.find(x=>x.uid===b.dataset.kick);
+ if(m&&confirm(`${m.name}さんを外しますか？ 前の招待リンクも使えなくなります。`))shareDo(b,()=>share.renew(m.uid),`${m.name}さんを外しました`)};
+$('s-add').onclick=e=>shareDo(e.target,async()=>{
+ const L=(await db.list()).filter(s=>!find(s.id));if(!L.length){toast('追加できる記録はありません');return}
+ if(!confirm(`この端末だけにある${L.length}施設の記録を、共有の記録帳に追加しますか？`))return;
+ await store.setMany(signed(L));toast(`${L.length}施設を追加しました`)});
+$('s-leave').onclick=e=>{if(confirm('共有をやめますか？ 共有の記録帳はほかのメンバーに残り、この端末には共有する前の記録が表示されます。手元に残したい場合は、先に「ファイルに書き出す」を使ってください。'))
+ shareDo(e.target,async()=>{await share.leave();await openStore()},'共有をやめました')};
+// 招待リンクで開かれたとき
+function invited(){
+ if(!firebaseConfig||!location.hash.startsWith('#join='))return;
+ const h=location.href;go('set');
+ if(shareState()){toast('すでに共有の記録帳を使っています。別の記録帳に参加するには、先に共有をやめてください。');return}
+ $('s-invite').value=h;$('s-me').focus();msg('招待リンクを受け取りました。表示名を入れて「参加する」を押してください。');
+}
+
 $('date').value=plus(0);if(TABS.includes(location.hash.slice(1)))tab=location.hash.slice(1);
-applyKey();render();
-db.subscribe(L=>{items=L;loaded=true;$('add').disabled=false;render()}).catch(()=>{msg('記録を読み込めませんでした。プライベートブラウズでは使えないことがあります。');$('stats').textContent='保存機能を使えません'});
+applyKey();
+addEventListener('hashchange',invited);
+openStore().then(invited);
 navigator.storage?.persist?.().catch(()=>{});
 navigator.serviceWorker?.register('sw.js').catch(()=>{});
