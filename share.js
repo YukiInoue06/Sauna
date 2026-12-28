@@ -1,7 +1,7 @@
 // 共有の記録帳。Firebase（匿名ログインとFirestore）に保存し、招待された人どうしで同期する。
 import * as F from './vendor/firebase.js';
 import {firebaseConfig} from './firebase-config.js';
-import {clean} from './backup.js';
+import {clean,cleanPhoto} from './backup.js';
 
 const KEY='sauna.share';
 export const current=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}};
@@ -33,7 +33,13 @@ const fromCloud=d=>{const s=d.data();return clean({...s,id:d.id,visits:Object.en
 let onFail=()=>{};
 const send=p=>{p.catch(e=>onFail(e))};
 async function putAll(items){for(let i=0;i<items.length;i+=100){const b=F.writeBatch(fs);items.slice(i,i+100).forEach(s=>b.set(saunaRef(s.id),toCloud(s)));send(b.commit())}}
+const photosRef=()=>F.collection(bookRef(),'photos'),photoRef=id=>F.doc(photosRef(),id);
+const photoFrom=d=>{const p=d.data();return cleanPhoto({...p,id:d.id,data:p.data?.toUint8Array?.()})},photosFrom=s=>s.docs.map(photoFrom).filter(Boolean);
 export const store={
+ allPhotos:async()=>photosFrom(await F.getDocs(photosRef())),
+ putPhotos:async L=>L.forEach(({id,...p})=>send(F.setDoc(photoRef(id),{...p,data:F.Bytes.fromUint8Array(p.data)}))),
+ removePhotos:async ids=>ids.forEach(id=>send(F.deleteDoc(photoRef(id)))),
+ watchPhotos:(sauna,fn,fail)=>F.onSnapshot(F.query(photosRef(),F.where('sauna','==',sauna)),s=>fn(photosFrom(s)),fail),
  set:async(id,data)=>send(F.setDoc(saunaRef(id),toCloud({...data,id}))),
  update:async(id,patch)=>send(F.updateDoc(saunaRef(id),patch)),
  setMany:putAll,

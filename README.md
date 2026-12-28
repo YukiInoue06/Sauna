@@ -5,6 +5,7 @@
 - 記録は、使っている端末のブラウザの中（IndexedDB）だけに保存します（共有の記録帳を使うときを除く）。「設定」からファイルに書き出し、読み込みができます。
 - 「設定」でClaudeのAPIキーを登録すると、Web検索による自動入力と営業確認が使えます（任意、利用料はキーの持ち主の負担）。キーは端末のlocalStorageに保存し、バックアップには含めません。同じドメインにある別のページからも読めるため、公開先のドメインには信頼できるページだけを置いてください。
 
+- 施設ごとに写真を付けられます。長辺1280pxまでのJPEGに変換し、端末内では記録とは別のIndexedDBに、共有中はFirestoreに保存します。
 - 「設定」の「みんなで使う」で、招待リンクを知っている人どうしで1つの記録帳を同期できます。Firebaseの設定が必要です（下記）。
 
 ## 共有機能の設定（Firebase）
@@ -32,6 +33,7 @@ http://localhost:8000 を開きます（`index.html` を直接開いても動き
 | `db.js` | 記録の保存 |
 | `ai.js` | ClaudeのWeb検索 |
 | `share.js` / `firebase-config.js` / `firestore.rules` | 共有の記録帳、その宛先、アクセス制限 |
+| `photos.js` | 写真の変換と端末内の保存 |
 | `backup.js` | 書き出しと読み込み |
 | `sw.js` / `manifest.webmanifest` | オフライン対応、ホーム画面への追加 |
 | `vendor/anthropic.js` | `@anthropic-ai/sdk` 1.25.0 をesbuildで1ファイルにまとめたもの |

@@ -17,6 +17,7 @@ async function notify(){const items=await all();listeners.forEach(f=>f(items))}
 if(channel)channel.onmessage=()=>notify().catch(()=>{});
 async function write(fn){await tx('readwrite',fn);channel?.postMessage(1);await notify()}
 
+export {allPhotos,putPhotos,removePhotos,watchPhotos} from './photos.js';
 export const list=all;
 export const set=(id,data)=>write(s=>s.put({...data,id}));
 export const setMany=items=>write(s=>items.forEach(x=>s.put(x)));

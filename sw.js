@@ -1,5 +1,5 @@
 // オフラインでも開けるようにする。通信できるときは常に最新のファイルを使う。
-const CACHE='sauna-v2',SHELL=['./','style.css','app.js','db.js','ai.js','backup.js','firebase-config.js','manifest.webmanifest','icons/icon-192.png'];
+const CACHE='sauna-v3',SHELL=['./','style.css','app.js','db.js','ai.js','backup.js','photos.js','firebase-config.js','manifest.webmanifest','icons/icon-192.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('sauna-')&&x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

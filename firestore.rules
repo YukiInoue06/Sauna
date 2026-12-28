@@ -30,6 +30,15 @@ service cloud.firestore {
         allow delete: if isMember(b);
       }
 
+      match /photos/{id} {
+        allow read, delete: if isMember(b);
+        allow create, update: if isMember(b)
+          && request.resource.data.keys().hasOnly(['sauna', 'at', 'by', 'data'])
+          && request.resource.data.sauna is string && request.resource.data.sauna.size() <= 100
+          && request.resource.data.at is number
+          && request.resource.data.data is bytes && request.resource.data.data.size() <= 700000;
+      }
+
       match /saunas/{id} {
         allow read, delete: if isMember(b);
         allow create, update: if isMember(b)

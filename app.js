@@ -2,6 +2,7 @@ import * as db from './db.js';
 import {ask,why,getKey,setKey,getModel,setModel,MODELS} from './ai.js';
 import {serialize,parse} from './backup.js';
 import {firebaseConfig} from './firebase-config.js';
+import {shrink} from './photos.js';
 
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const TABS=['log','check','set'];
@@ -55,7 +56,7 @@ function renderChecks(){
   ${c?`${c.hours?`<p><b>${esc(c.hours)}</b></p>`:''}<p>${esc(c.reason)}</p>${c.crowd?`<p>混雑・予約：${esc(c.crowd)}</p>`:''}<p class="sub">${c.exact?'この日についての告知をもとにした結果':'通常の営業情報からの推定'}・${esc(new Date(c.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))}に確認</p>${(c.sources||[]).length?`<ul>${c.sources.filter(x=>/^https?:\/\//.test(x.url)).map(x=>`<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title||SRC(x.url))}</a></li>`).join('')}</ul>`:''}`:`<p>${esc(l.w)}</p>`}
   ${m?`<p class="sub">${esc(m)}</p>`:''}${/^https?:\/\//.test(s.url||'')?`<p><a href="${esc(s.url)}" target="_blank" rel="noopener">公式サイトを見る</a></p>`:''}
   ${errs[key]?`<p class="hot" role="alert">${esc(errs[key])}</p>`:''}</div>
-  ${ai&&!past?`<button data-check="${esc(s.id)}" ${busy[key]?'disabled':''}>${busy[key]?'調べています（1分ほどかかることがあります）':c?'もう一度調べる':'最新情報を調べる'}</button>`:!past?`<p><a href="https://www.google.com/search?q=${encodeURIComponent([s.name,s.area,jp(date).replace(/（.*/,''),'営業時間'].filter(Boolean).join(' '))}" target="_blank" rel="noopener">この日の営業をGoogleで調べる</a></p>`:''}</article>`}).join(''):'<div class="empty"><h2>確認できる施設がありません</h2><p>先に「記録」でサウナを追加してください。</p></div>';
+  ${ai&&!past?`<button data-check="${esc(s.id)}" ${busy[key]?'disabled':''}>${busy[key]?'調べています（1分ほどかかることがあります）':c?'もう一度調べる':'最新情報を調べる'}</button>`:''}</article>`}).join(''):'<div class="empty"><h2>確認できる施設がありません</h2><p>先に「記録」でサウナを追加してください。</p></div>';
 }
 
 /* Web検索 */
@@ -102,8 +103,32 @@ function info(){
  $('i-body').innerHTML=`${s.rate?`<p>${stars(s.rate)}</p>`:''}
  <dl>${rows.map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>${/^https?:\/\//.test(s.url||'')?`<p><a href="${esc(s.url)}" target="_blank" rel="noopener">公式サイトを見る</a></p>`:''}
  <div class="acts"><button class="main" data-do="visit">訪問を記録</button><button data-do="check">日付で確認</button><button data-do="edit">編集</button><button class="text" data-do="del">削除</button></div>
+ <div><h3>写真</h3><div id="i-pics"></div></div>
  <div><h3>訪問の記録</h3>${visits(s).map(v=>`<div class="visit"><b>${jp(v.date)}</b> ${stars(v.rate)} ${v.crowd?`<span class="sub">${esc(v.crowd)}</span>`:''}${v.by?` <span class="sub">${esc(v.by)}</span>`:''}${v.memo?`<p>${esc(v.memo)}</p>`:''}<button class="text" data-ev="${esc(v.id)}">編集</button><button class="text" data-dv="${esc(v.id)}">削除</button></div>`).join('')||'<p class="sub">まだ訪問の記録がありません。</p>'}</div>`;
+ renderPics();
 }
+/* 写真 */
+let pics=null,picErr='',picBusy=0,picStop=null,picUrls=new Map(),picOpen=null;
+const picUrl=p=>{if(!picUrls.has(p.id))picUrls.set(p.id,URL.createObjectURL(new Blob([p.data],{type:'image/jpeg'})));return picUrls.get(p.id)};
+function closePics(){picStop?.();picStop=null;pics=null;picErr='';picUrls.forEach(u=>URL.revokeObjectURL(u));picUrls.clear()}
+function openInfo(id){
+ closePics();cur=id;info();show($('d-info'));
+ picStop=store.watchPhotos(id,L=>{pics=L.sort((a,b)=>a.at-b.at);picErr='';renderPics()},e=>{picErr=e?.code==='permission-denied'?'共有の記録帳で写真を使うには、Firebaseのルールの更新が必要です。':'写真を読み込めませんでした。';renderPics()});
+}
+function renderPics(){
+ const e=$('i-pics');if(!e)return;
+ e.innerHTML=picErr?`<p class="hot">${esc(picErr)}</p>`:`${pics?.length?`<div class="pics">${pics.map((p,i)=>`<button data-pic="${esc(p.id)}" aria-label="写真${i+1}を大きく表示"><img src="${picUrl(p)}" alt=""></button>`).join('')}</div>`:''}<button data-do="pic" ${picBusy||!pics?'disabled':''}>${picBusy?'保存しています':'写真を追加'}</button>`;
+}
+$('pic-file').onchange=async e=>{
+ const files=[...e.target.files],sauna=cur,to=store;e.target.value='';if(!files.length||!find(sauna))return;
+ picBusy++;renderPics();let bad=0;const L=[];
+ for(const f of files)try{L.push({id:crypto.randomUUID(),sauna,at:Date.now()+L.length,...by(),data:await shrink(f)})}catch{bad++}
+ if(L.length&&to===store)await save(()=>store.putPhotos(L),bad?`${L.length}枚を保存しました。${bad}枚は読み込めない形式でした。`:`写真を${L.length}枚保存しました`);
+ else if(bad)toast('この写真は読み込めない形式でした。別の写真をお試しください。');
+ picBusy--;renderPics();
+};
+$('p-del').onclick=async()=>{const p=pics?.find(x=>x.id===picOpen);$('d-pic').close();if(p)await save(()=>store.removePhotos([p.id]),'写真を削除しました',()=>save(()=>store.putPhotos([p]),'元に戻しました'))};
+$('d-info').addEventListener('close',closePics);
 let openN=0;
 const by=()=>book?{by:book.me}:{};
 const setv=(f,o)=>[...f.elements].forEach(e=>{if(!e.name)return;const v=o[e.name];if(e.type==='checkbox')e.checked=(v||[]).map(String).includes(e.value);else if(e.type==='radio')e.checked=String(v??'')===e.value;else e.value=v??''});
@@ -126,19 +151,21 @@ $('f-visit').onsubmit=e=>submit(e,async()=>{
  if(ok){$('d-visit').close();toast('保存しました')}
 });
 $('i-body').onclick=async e=>{
- const b=e.target.closest('button'),s=find(cur);if(!b||!s)return;const{ev,dv}=b.dataset,a=b.dataset.do;
+ const b=e.target.closest('button'),s=find(cur);if(!b||!s)return;const{ev,dv,pic}=b.dataset,a=b.dataset.do;
+ if(a==='pic')$('pic-file').click();
+ if(pic){const p=pics?.find(x=>x.id===pic);if(p){picOpen=pic;$('p-img').src=picUrl(p);$('p-by').textContent=[jp(iso(new Date(p.at))),p.by].filter(Boolean).join('　');show($('d-pic'))}}
  if(ev)openVisit(ev);
  if(dv){const old=s.visits.find(x=>x.id===dv);await save(()=>store.removeVisit(s.id,dv),'訪問の記録を削除しました',()=>save(()=>store.putVisit(s.id,old),'元に戻しました'))}
  if(a==='visit')openVisit(null);if(a==='edit')openEdit(cur);
  if(a==='check'){$('d-info').close();go('check')}
- if(a==='del'){const{id,...data}=s;$('d-info').close();await save(()=>store.remove(id),`「${s.name}」を削除しました`,()=>save(()=>store.set(id,data),'元に戻しました'))}
+ if(a==='del'){const{id,...data}=s,P=pics||[];$('d-info').close();await save(async()=>{await store.remove(id);if(P.length)await store.removePhotos(P.map(p=>p.id))},`「${s.name}」を削除しました`,()=>save(async()=>{await store.set(id,data);if(P.length)await store.putPhotos(P)},'元に戻しました'))}
 };
 function go(t){tab=t;try{history.replaceState(null,'','#'+t)}catch{}render();scrollTo(0,0)}
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.tab)};
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS.includes(h)){tab=h;render()}});
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>{if(d.contains($('toast')))(document.querySelector('dialog[open]')||document.body).append($('toast'))}));
-$('list').onclick=e=>{const b=e.target.closest('[data-open]');if(b){cur=b.dataset.open;info();show($('d-info'))}};
+$('list').onclick=e=>{const b=e.target.closest('[data-open]');if(b)openInfo(b.dataset.open)};
 $('checks').onclick=e=>{const b=e.target.closest('[data-check]');if(b)check(b.dataset.check)};
 $('add').onclick=()=>openEdit(null);$('q').oninput=$('sort').onchange=render;$('date').onchange=renderChecks;
 const dow=new Date().getDay();$('quick').innerHTML=[['今日',0],['明日',1],['次の土曜',(6-dow+7)%7||7],['次の日曜',(7-dow)%7||7]].map(([t,n])=>`<button data-n="${n}">${t}</button>`).join('');
@@ -156,18 +183,19 @@ $('f-key').onsubmit=e=>{e.preventDefault();const k=$('k-key').value.trim();
  if(k&&!/^sk-ant-[\w-]+$/.test(k)){toast('APIキーの形式が正しくありません。「sk-ant-」で始まる文字列を入力してください。');return}
  if(k)setKey(k);setModel($('k-model').value);applyKey();toast('保存しました')};
 $('k-del').onclick=()=>{setKey('');applyKey();toast('APIキーを削除しました')};
-$('export').onclick=()=>{
+$('export').onclick=async()=>{
  if(!items.length){toast('書き出す記録がありません');return}
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([serialize(items)],{type:'application/json'}));a.download=`sauna-${plus(0)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+ let P=[];try{const ids=new Set(items.map(s=>s.id));P=(await store.allPhotos()).filter(p=>ids.has(p.sauna))}catch{if(!confirm('写真を読み込めませんでした。写真なしで書き出しますか？'))return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([serialize(items,P)],{type:'application/json'}));a.download=`sauna-${plus(0)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 };
 $('import').onclick=()=>$('file').click();
 $('file').onchange=async e=>{
- const f=e.target.files[0];e.target.value='';if(!f)return;let L;
- try{L=parse(await f.text())}catch{toast('このファイルは読み込めません。書き出したファイルを選んでください。');return}
+ const f=e.target.files[0];e.target.value='';if(!f)return;let L,P;
+ try{({saunas:L,photos:P}=parse(await f.text()))}catch{toast('このファイルは読み込めません。書き出したファイルを選んでください。');return}
  if(!L.length){toast('ファイルに記録がありませんでした');return}
  const same=L.filter(s=>find(s.id)).length;
  if(same&&!confirm(`${same}施設はすでに登録されています。ファイルの内容で上書きしますか？`))return;
- await save(()=>store.setMany(L),`${L.length}施設を読み込みました`);
+ await save(async()=>{await store.setMany(L);if(P.length)await store.putPhotos(P)},`${L.length}施設${P.length?`と写真${P.length}枚`:''}を読み込みました`);
 };
 
 /* 共有 */
@@ -200,13 +228,14 @@ async function openStore(){
   if(n===openings)stop=s;else s();
  }catch(e){live(()=>{msg(st?'共有の記録帳を開けませんでした。'+(share?.why(e)||'通信を確認して、ページを開き直してください。'):'記録を読み込めませんでした。プライベートブラウズでは使えないことがあります。');if(!st)$('stats').textContent='保存機能を使えません'})()}
 }
+const localPhotos=async L=>{const ids=new Set(L.map(s=>s.id));return L.length?(await db.allPhotos()).filter(p=>ids.has(p.sauna)):[]};
 const signed=L=>L.map(s=>({...s,visits:(s.visits||[]).map(v=>v.by?v:{...v,by:book.me})}));
 async function shareDo(b,fn,ok){b.disabled=true;try{await loadShare();await fn();if(ok)toast(ok)}catch(e){toast(share?share.why(e):'通信を確認して、もう一度お試しください。')}finally{b.disabled=false;renderShare()}}
 const myName=()=>{const v=$('s-me').value.trim();if(!v){toast('先に、あなたの表示名を入力してください。');$('s-me').focus()}return v};
 $('f-create').onsubmit=e=>{e.preventDefault();const me=myName(),name=$('s-name').value.trim();if(!me||!name)return;
  shareDo(e.submitter||e.target.querySelector('button'),async()=>{
-  const L=$('s-copy').checked?await db.list():[];
-  await share.create(name,me);await openStore();if(L.length)await store.setMany(signed(L));
+  const L=$('s-copy').checked?await db.list():[];const P=await localPhotos(L);
+  await share.create(name,me);await openStore();if(L.length)await store.setMany(signed(L));if(P.length)await store.putPhotos(P.map(p=>({...p,by:p.by||me})));
  },'共有の記録帳を作りました')};
 $('f-join').onsubmit=e=>{e.preventDefault();const me=myName();if(!me)return;
  shareDo(e.submitter||e.target.querySelector('button'),async()=>{
@@ -222,7 +251,7 @@ $('s-members').onclick=e=>{const b=e.target.closest('[data-kick]');if(!b)return;
 $('s-add').onclick=e=>shareDo(e.target,async()=>{
  const L=(await db.list()).filter(s=>!find(s.id));if(!L.length){toast('追加できる記録はありません');return}
  if(!confirm(`この端末だけにある${L.length}施設の記録を、共有の記録帳に追加しますか？`))return;
- await store.setMany(signed(L));toast(`${L.length}施設を追加しました`)});
+ const P=await localPhotos(L);await store.setMany(signed(L));if(P.length)await store.putPhotos(P.map(p=>({...p,by:p.by||book.me})));toast(`${L.length}施設を追加しました`)});
 $('s-leave').onclick=e=>{if(confirm('共有をやめますか？ 共有の記録帳はほかのメンバーに残り、この端末には共有する前の記録が表示されます。手元に残したい場合は、先に「ファイルに書き出す」を使ってください。'))
  shareDo(e.target,async()=>{await share.leave();await openStore()},'共有をやめました')};
 // 招待リンクで開かれたとき
