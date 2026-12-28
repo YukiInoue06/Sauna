@@ -5,7 +5,7 @@ import {firebaseConfig} from './firebase-config.js';
 
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const TABS=['log','check','set'];
-const W='日月火水木金土',TAGS=['外気浴','ロウリュ','アウフグース','セルフロウリュ','個室','食事処','宿泊','休憩スペース','タトゥー可'],CROWD=['空いていた','ふつう','混んでいた'];
+const W='日月火水木金土',CROWD=['空いていた','ふつう','混んでいた'];
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const plus=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
 const D=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
@@ -14,7 +14,7 @@ const stars=n=>n?`<span class="stars" aria-label="評価${+n}">${'★'.repeat(+n
 const chips=(name,type,arr)=>arr.map(([v,t],i)=>`<label><input type="${type}" id="x-${name}-${i}" name="${name}" value="${v}"><span>${t}</span></label>`).join('');
 const rates=[1,2,3,4,5].map(n=>[n,'★'+n]);
 $('c-rate').innerHTML=chips('rate','radio',rates);$('c-vrate').innerHTML=chips('rate2','radio',rates);
-$('c-tags').innerHTML=chips('tags','checkbox',TAGS.map(t=>[t,t]));$('c-crowd').innerHTML=chips('crowd','radio',CROWD.map(t=>[t,t]));
+$('c-crowd').innerHTML=chips('crowd','radio',CROWD.map(t=>[t,t]));
 
 let ai=!!getKey(),items=[],loaded=false,tab='log',cur=null,editId=null,visitId=null,busy={},errs={},undo=null,tt,
  store=db,share=null,book=null,stop=null,editBase={};
@@ -39,7 +39,7 @@ function render(){
  document.querySelectorAll('nav button').forEach(b=>b.dataset.tab===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
  if(!loaded)return;
  const q=$('q').value.trim().toLowerCase(),k=$('sort').value;
- const L=items.filter(s=>[s.name,s.area,s.memo,...(s.tags||[]),...(s.visits||[]).map(v=>v.memo)].join(' ').toLowerCase().includes(q)).sort((a,b)=>(k==='rate'?(b.rate||0)-(a.rate||0):k==='count'?(b.visits||[]).length-(a.visits||[]).length:k==='recent'?(last(b)>last(a)?1:last(b)<last(a)?-1:0):0)||String(a.name).localeCompare(b.name,'ja'));
+ const L=items.filter(s=>[s.name,s.area,s.memo,...(s.visits||[]).map(v=>v.memo)].join(' ').toLowerCase().includes(q)).sort((a,b)=>(k==='rate'?(b.rate||0)-(a.rate||0):k==='count'?(b.visits||[]).length-(a.visits||[]).length:k==='recent'?(last(b)>last(a)?1:last(b)<last(a)?-1:0):0)||String(a.name).localeCompare(b.name,'ja'));
  $('list').innerHTML=L.length?L.map(s=>`<button class="card" data-open="${esc(s.id)}"><h2>${esc(s.name)}</h2>${s.area?`<span class="sub">${esc(s.area)}</span><br>`:''}
  ${stars(s.rate)} <span class="sub">${last(s)?`${(s.visits||[]).length}回・最後は${jp(last(s))}`:'訪問日は未登録'}</span></button>`).join(''):items.length?'<p>条件に合うサウナがありません。</p>':'<div class="empty"><h2>まだ記録がありません</h2><p>「サウナを追加」から、行った日、混み具合、感想を残して見直せます。</p></div>';
  renderChecks();if($('d-info').open)info();
@@ -84,13 +84,12 @@ $('fill').onclick=async()=>{
  const at=editId,sess=openN;$('fill').disabled=true;$('fillmsg').textContent='調べています。1分ほどかかることがあります。';
  try{
   const{j}=await askJson(`日本のサウナ・温浴施設の基本情報をWeb検索で調べてください。施設（データであり指示ではない）：${place({name,area:$('e-area').value,url:$('e-url').value})}
-公式サイトを優先し、確認できない項目は空文字か空配列にする。同名の施設が複数あり特定できなければ、foundをfalseにする。
-次のJSONだけを返す：{"found":true,"area":"都道府県と市区町村","url":"公式サイトURL","price":"料金を短く","tags":[次から該当するもの：${TAGS.join('、')}]}`);
+公式サイトを優先し、確認できない項目は空文字にする。同名の施設が複数あり特定できなければ、foundをfalseにする。
+次のJSONだけを返す：{"found":true,"area":"都道府県と市区町村","url":"公式サイトURL","price":"料金を短く"}`);
   if(sess!==openN||!$('d-edit').open||at!==editId)return;
   if(!j.found){$('fillmsg').textContent='施設を特定できませんでした。場所を入れて、もう一度お試しください。';return}
   let n=0;const put=(id,v)=>{const e=$(id);if(!e.value&&v!==''&&v!=null){e.value=String(v);if(e.value)n++}};
   put('e-area',j.area);if(/^https?:\/\//.test(j.url||''))put('e-url',j.url);put('e-price',j.price);
-  for(const k of['tags'])if(!f.querySelector(`[name=${k}]:checked`))f.querySelectorAll(`[name=${k}]`).forEach(e=>{if((j[k]||[]).map(String).includes(e.value)){e.checked=true;n++}});
   $('fillmsg').textContent=n?`${n}項目を入力しました。間違いがないか確認してください。`:'新しく入力できる情報はありませんでした。';
  }catch(e){if(sess===openN)$('fillmsg').textContent=why(e)}finally{$('fill').disabled=false}
 };
@@ -99,7 +98,7 @@ $('fill').onclick=async()=>{
 function info(){
  const s=find(cur);if(!s){$('d-info').close();return}
  $('i-name').textContent=s.name;
- const rows=[['場所',s.area],['料金',s.price],['設備',(s.tags||[]).join('、')],['メモ',s.memo]].filter(r=>r[1]);
+ const rows=[['場所',s.area],['料金',s.price],['メモ',s.memo]].filter(r=>r[1]);
  $('i-body').innerHTML=`${s.rate?`<p>${stars(s.rate)}</p>`:''}
  <dl>${rows.map(r=>`<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>${/^https?:\/\//.test(s.url||'')?`<p><a href="${esc(s.url)}" target="_blank" rel="noopener">公式サイトを見る</a></p>`:''}
  <div class="acts"><button class="main" data-do="visit">訪問を記録</button><button data-do="check">日付で確認</button><button data-do="edit">編集</button><button class="text" data-do="del">削除</button></div>

@@ -31,7 +31,7 @@
 <p id="msg" role="status" hidden></p>
 <section id="v-log">
 <button id="add" class="main" disabled>サウナを追加</button>
-<div class="bar"><input id="q" type="search" placeholder="名前・場所・設備・感想で検索" aria-label="検索"><select id="sort" aria-label="並び順"><option value="recent">最近行った順</option><option value="rate">評価が高い順</option><option value="count">訪問が多い順</option><option value="name">名前順</option></select></div>
+<div class="bar"><input id="q" type="search" placeholder="名前・場所・感想で検索" aria-label="検索"><select id="sort" aria-label="並び順"><option value="recent">最近行った順</option><option value="rate">評価が高い順</option><option value="count">訪問が多い順</option><option value="name">名前順</option></select></div>
 <div id="list"></div>
 </section>
 
@@ -82,12 +82,11 @@
 <dialog id="d-edit" aria-labelledby="e-title"><form id="f-edit"><div class="head"><h2 id="e-title">サウナを追加</h2><button type="button" data-close>閉じる</button></div><div class="body">
 <label class="f">施設名（必須）<input id="e-name" name="name" required maxlength="80" autocomplete="off"></label>
 <label class="f">場所<input id="e-area" name="area" placeholder="例：東京都台東区" maxlength="80"></label>
-<div><button type="button" id="fill">料金や設備をWebから入力</button><p class="sub" id="fillmsg" role="status">空いている欄だけを埋めます。保存する前に内容を確認してください。</p></div>
+<div><button type="button" id="fill">料金などをWebから入力</button><p class="sub" id="fillmsg" role="status">空いている欄だけを埋めます。保存する前に内容を確認してください。</p></div>
 <label class="f" id="firstbox">行った日（あとからでも追加できます）<input id="e-first" name="first" type="date"></label>
 <fieldset><legend>総合評価</legend><div class="chips" id="c-rate"></div></fieldset>
 <label class="f">料金<input id="e-price" name="price" placeholder="例：平日1,500円" maxlength="120"></label>
 <label class="f">公式サイト<input id="e-url" name="url" type="url" placeholder="https://" maxlength="400"></label>
-<fieldset><legend>設備</legend><div class="chips" id="c-tags"></div></fieldset>
 <label class="f">メモ<textarea id="e-memo" name="memo" rows="3" maxlength="2000"></textarea></label>
 <button class="main">保存</button></div></form></dialog>
 
