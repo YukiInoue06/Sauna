@@ -1,3 +1,4 @@
+import './version.js';
 import * as db from './db.js';
 import {ask,why,getKey,setKey,getModel,setModel,MODELS} from './ai.js';
 import {serialize,parse} from './backup.js';
@@ -267,4 +268,17 @@ applyKey();
 addEventListener('hashchange',invited);
 openStore().then(invited);
 navigator.storage?.persist?.().catch(()=>{});
-navigator.serviceWorker?.register('sw.js').catch(()=>{});
+navigator.serviceWorker?.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
+
+// 新しい版が公開されていたら読み込み直す。入力の途中なら、次に開いたときまで待つ
+$('ver').textContent='アプリの版：'+APP_VERSION;
+async function checkVersion(){
+ try{
+  const r=await fetch('version.js',{cache:'no-store'}),v=r.ok&&/APP_VERSION='([^']+)'/.exec(await r.text())?.[1];
+  if(!v||v===APP_VERSION||sessionStorage.getItem('sauna.reloaded')===v)return;
+  if(document.querySelector('dialog[open]')||$('k-key').value||$('s-me').value||$('s-invite').value||picBusy||Object.keys(busy).length)return;
+  sessionStorage.setItem('sauna.reloaded',v);location.reload();
+ }catch{}
+}
+checkVersion();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkVersion()});

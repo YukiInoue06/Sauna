@@ -34,6 +34,7 @@ http://localhost:8000 を開きます（`index.html` を直接開いても動き
 | `ai.js` | ClaudeのWeb検索 |
 | `share.js` / `firebase-config.js` / `firestore.rules` | 共有の記録帳、その宛先、アクセス制限 |
 | `photos.js` | 写真の変換と端末内の保存 |
+| `version.js` | アプリの版。公開のたびに書き換えると、開いている端末が自動で更新される |
 | `backup.js` | 書き出しと読み込み |
 | `sw.js` / `manifest.webmanifest` | オフライン対応、ホーム画面への追加 |
 | `vendor/anthropic.js` | `@anthropic-ai/sdk` 1.25.0 をesbuildで1ファイルにまとめたもの |
